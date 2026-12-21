@@ -10,7 +10,10 @@ interface Props {
   path: ProofPath | null;
   picking: 'source' | 'target' | null;
   sourceId: string | null;
+  targetId: string | null;
   noPath: boolean;
+  onSelectSource: (id: string) => void;
+  onSelectTarget: (id: string) => void;
   onRestart: () => void;
   onClose: () => void;
 }
@@ -25,7 +28,10 @@ export default function ProofChainPanel({
   path,
   picking,
   sourceId,
+  targetId,
   noPath,
+  onSelectSource,
+  onSelectTarget,
   onRestart,
   onClose,
 }: Props) {
@@ -78,21 +84,48 @@ export default function ProofChainPanel({
         </button>
       </div>
 
+      {/* Deux listes utilisables sans toucher au graphe : sur un dossier de
+          19 entités, cliquez les nœuds au millimètre n'était pas agréable. */}
+      <div className="space-y-2 border-b border-cyber-border px-3 py-3">
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-cyber-text-dim">
+            1 · {t('proof.start')}
+          </span>
+          <select
+            data-testid="proof-source-select"
+            value={sourceId ?? ''}
+            onChange={(event) => onSelectSource(event.target.value)}
+            className="input-cyber h-8 w-full text-[11px]"
+          >
+            <option value="">{t('proof.chooseEntity')}</option>
+            {nodes.map((node) => (
+              <option key={node.id} value={node.id}>{labels.get(node.id) ?? node.id}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-cyber-text-dim">
+            2 · {t('proof.result')}
+          </span>
+          <select
+            data-testid="proof-target-select"
+            value={targetId ?? ''}
+            onChange={(event) => onSelectTarget(event.target.value)}
+            className="input-cyber h-8 w-full text-[11px]"
+          >
+            <option value="">{t('proof.chooseEntity')}</option>
+            {nodes.map((node) => (
+              <option key={node.id} value={node.id}>{labels.get(node.id) ?? node.id}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-3 py-3">
-        {picking === 'source' && (
-          <p className="rounded-lg border border-cyber-cyan/30 bg-cyber-cyan/10 px-3 py-2 text-[11px] leading-5 text-cyber-cyan">
-            {t('proof.pickSource')}
+        {picking && (
+          <p className="mb-3 rounded-lg border border-cyber-cyan/30 bg-cyber-cyan/10 px-3 py-2 text-[11px] leading-5 text-cyber-cyan">
+            {picking === 'source' ? t('proof.pickSource') : t('proof.pickTarget')}
           </p>
-        )}
-        {picking === 'target' && (
-          <div className="space-y-2">
-            <p className="rounded-lg border border-cyber-cyan/30 bg-cyber-cyan/10 px-3 py-2 text-[11px] leading-5 text-cyber-cyan">
-              {t('proof.pickTarget')}
-            </p>
-            <p className="font-mono text-[10px] text-cyber-text-dim">
-              {t('proof.origin')} : {labels.get(sourceId ?? '') ?? '—'}
-            </p>
-          </div>
         )}
         {noPath && (
           <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-5 text-amber-200">

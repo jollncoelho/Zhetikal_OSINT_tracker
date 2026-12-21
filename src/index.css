@@ -337,3 +337,6 @@ button, input, textarea, select {
   opacity: 1;
   transition: opacity 180ms ease;
 }
+.react-flow__node.ghost-proof-picking {
+  cursor: crosshair;
+}

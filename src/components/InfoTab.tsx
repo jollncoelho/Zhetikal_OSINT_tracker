@@ -443,11 +443,13 @@ export default function InfoTab({
 
   const [proofActive, setProofActive] = useState(false);
   const [proofSourceId, setProofSourceId] = useState<string | null>(null);
+  const [proofTargetId, setProofTargetId] = useState<string | null>(null);
   const [proofPath, setProofPath] = useState<ProofPath | null>(null);
   const [proofNoPath, setProofNoPath] = useState(false);
 
   const resetProof = useCallback(() => {
     setProofSourceId(null);
+    setProofTargetId(null);
     setProofPath(null);
     setProofNoPath(false);
   }, []);
@@ -460,19 +462,51 @@ export default function InfoTab({
     setTransformMenu(null);
   }, [resetProof]);
 
-  const handleProofNodeClick = useCallback((nodeId: string) => {
-    if (!proofActive) return;
+  const pickProofNode = useCallback((nodeId: string) => {
     if (!proofSourceId) {
       setProofSourceId(nodeId);
+      setProofTargetId(null);
       setProofPath(null);
       setProofNoPath(false);
       return;
     }
-    if (proofPath) return;
+    setProofTargetId(nodeId);
     const path = findProofPath(nodes, edges, proofSourceId, nodeId);
-    if (path) setProofPath(path);
-    else setProofNoPath(true);
-  }, [proofActive, proofSourceId, proofPath, nodes, edges]);
+    setProofPath(path);
+    setProofNoPath(!path);
+  }, [proofSourceId, nodes, edges]);
+
+  const handleProofNodeClick = useCallback((nodeId: string) => {
+    if (proofActive) pickProofNode(nodeId);
+  }, [proofActive, pickProofNode]);
+
+  /** Les listes du panneau évitent de devoir cliquer des nœuds minuscules. */
+  const handleSelectSource = useCallback((id: string) => {
+    setProofSourceId(id || null);
+    setProofTargetId(null);
+    setProofPath(null);
+    setProofNoPath(false);
+  }, []);
+
+  const handleSelectTarget = useCallback((id: string) => {
+    if (!id) {
+      setProofTargetId(null);
+      setProofPath(null);
+      setProofNoPath(false);
+      return;
+    }
+    if (!proofSourceId) {
+      setProofSourceId(id);
+      setProofTargetId(null);
+      setProofPath(null);
+      setProofNoPath(false);
+      return;
+    }
+    setProofTargetId(id);
+    const path = findProofPath(nodes, edges, proofSourceId, id);
+    setProofPath(path);
+    setProofNoPath(!path);
+  }, [proofSourceId, nodes, edges]);
 
   const openTransformMenu = useCallback((nodeId: string, clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -503,15 +537,15 @@ export default function InfoTab({
 
   const proofNodeIds = useMemo(() => new Set(proofPath?.nodeIds ?? []), [proofPath]);
   const proofEdgeIds = useMemo(() => new Set(proofPath?.edgeIds ?? []), [proofPath]);
-  const displayNodes = useMemo(
-    () => proofPath
-      ? nodes.map((node) => ({
-          ...node,
-          className: proofNodeIds.has(node.id) ? 'ghost-proof-on' : 'ghost-proof-dim',
-        }))
-      : nodes,
-    [nodes, proofPath, proofNodeIds]
-  );
+  const displayNodes = useMemo(() => {
+    if (!proofActive) return nodes;
+    return nodes.map((node) => ({
+      ...node,
+      className: proofPath
+        ? (proofNodeIds.has(node.id) ? 'ghost-proof-on' : 'ghost-proof-dim')
+        : 'ghost-proof-picking',
+    }));
+  }, [nodes, proofActive, proofPath, proofNodeIds]);
   const displayEdges = useMemo(
     () => proofPath
       ? edges.map((edge) => ({
@@ -599,7 +633,10 @@ export default function InfoTab({
               path={proofPath}
               picking={!proofSourceId ? 'source' : proofPath || proofNoPath ? null : 'target'}
               sourceId={proofSourceId}
+              targetId={proofTargetId}
               noPath={proofNoPath}
+              onSelectSource={handleSelectSource}
+              onSelectTarget={handleSelectTarget}
               onRestart={resetProof}
               onClose={() => { setProofActive(false); resetProof(); }}
             />
