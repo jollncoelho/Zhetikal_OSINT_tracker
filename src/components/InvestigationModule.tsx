@@ -369,7 +369,7 @@ export default function InvestigationModule({ onClose, graphCase }: Props) {
               {loading ? <LoadingState label={t('investigation.loading')} /> : cases.length === 0 ? <EmptyCases onCreate={() => setShowCreate(true)} /> : <div className={`grid gap-4 md:grid-cols-2 ${cardDensity === 'compact' ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>{cases.map((investigationCase) => <CaseCard key={investigationCase.id} investigationCase={investigationCase} compact={cardDensity === 'compact'} onClick={() => void handleSelectCase(investigationCase)} onEdit={() => { setSelectedCase(investigationCase); setShowEdit(true); }} onDelete={() => void handleDeleteCase(investigationCase)} />)}</div>}
             </div>
           ) : (
-            <CaseWorkspace graphCase={graphCase} investigationCase={selectedCase} artifacts={filteredArtifacts} loading={loading} search={search} dateFilter={dateFilter} onSearch={setSearch} onDateFilter={setDateFilter} onBack={() => { setSelectedCase(null); window.dispatchEvent(new CustomEvent('investigation-case-selected', { detail: { caseId: null } })); }} onEdit={() => setShowEdit(true)} onCapture={() => { setCaptureError(''); setShowCapture(true); }} onReport={() => setShowReport(true)} onDeleteCase={() => void handleDeleteCase(selectedCase)} onDeleteArtifact={(id) => void handleDeleteArtifact(id)} onUpdateArtifactNotes={(id, notes) => void handleUpdateArtifactNotes(id, notes)} onUpdateArtifactPreview={(id, previews) => void handleUpdateArtifactPreview(id, previews)} onGenerateArtifactCapture={(artifact) => void handleGenerateArtifactCapture(artifact)} onArtifactAdded={(artifact) => setArtifacts((current) => current.some((item) => item.id === artifact.id) ? current : [artifact, ...current])} />
+            <CaseWorkspace graphCase={graphCase} onOpenGraph={onClose} investigationCase={selectedCase} artifacts={filteredArtifacts} loading={loading} search={search} dateFilter={dateFilter} onSearch={setSearch} onDateFilter={setDateFilter} onBack={() => { setSelectedCase(null); window.dispatchEvent(new CustomEvent('investigation-case-selected', { detail: { caseId: null } })); }} onEdit={() => setShowEdit(true)} onCapture={() => { setCaptureError(''); setShowCapture(true); }} onReport={() => setShowReport(true)} onDeleteCase={() => void handleDeleteCase(selectedCase)} onDeleteArtifact={(id) => void handleDeleteArtifact(id)} onUpdateArtifactNotes={(id, notes) => void handleUpdateArtifactNotes(id, notes)} onUpdateArtifactPreview={(id, previews) => void handleUpdateArtifactPreview(id, previews)} onGenerateArtifactCapture={(artifact) => void handleGenerateArtifactCapture(artifact)} onArtifactAdded={(artifact) => setArtifacts((current) => current.some((item) => item.id === artifact.id) ? current : [artifact, ...current])} />
           )}
         </div>
       </div>
@@ -458,6 +458,7 @@ function CaseCard({ investigationCase, compact, onClick, onEdit, onDelete }: { i
 
 function CaseWorkspace({
   graphCase,
+  onOpenGraph,
   investigationCase,
   artifacts,
   loading,
@@ -477,6 +478,7 @@ function CaseWorkspace({
   onArtifactAdded,
 }: {
   graphCase?: GraphCaseRef | null;
+  onOpenGraph: () => void;
   investigationCase: InvestigationCase;
   artifacts: EvidenceArtifact[];
   loading: boolean;
@@ -544,6 +546,15 @@ function CaseWorkspace({
       .map((node) => String((node.data as { label?: unknown })?.label ?? '').trim())
       .filter((label) => label.length >= 3)
       .slice(0, 400);
+  });
+
+  /** Libellés du graphe affichés dans le dossier de preuves lié. */
+  const graphLabels = useStore((state) => {
+    const active = state.cases.find((item) => item.id === state.activeCaseId);
+    if (!active) return [] as string[];
+    return active.nodes
+      .map((node) => String((node.data as { label?: unknown })?.label ?? '').trim())
+      .filter(Boolean);
   });
 
   const handleExportPack = async () => {
@@ -637,6 +648,42 @@ function CaseWorkspace({
           <Meta label={t('investigation.artifacts')} value={loading ? '…' : String(artifacts.length)} icon={<Fingerprint size={13} />} />
         </div>
       </div>
+
+      {graphCase && graphCase.id === investigationCase.graphCaseId && (
+        <div data-testid="graph-context-card" className="mt-4 rounded-xl border border-cyber-border bg-cyber-black/40 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.15em] text-cyber-cyan">
+              <Network size={13} /> {t('investigation.graphContextTitle')}
+              <span className="font-mono text-cyber-text-dim">
+                {graphCase.entityCount ?? 0}e · {graphCase.linkCount ?? 0}l
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenGraph}
+              className="flex items-center gap-1.5 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 px-2.5 py-1.5 text-[10px] font-semibold text-cyber-cyan transition hover:bg-cyber-cyan/20"
+            >
+              <Network size={12} /> {t('investigation.openGraph')}
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {graphLabels.slice(0, 12).map((label, index) => (
+              <span key={`${label}-${index}`} className="max-w-[180px] truncate rounded-md border border-cyber-border bg-cyber-panel/60 px-2 py-1 font-mono text-[10px] text-cyber-text" title={label}>
+                {label}
+              </span>
+            ))}
+            {graphLabels.length > 12 && (
+              <span className="rounded-md border border-cyber-border px-2 py-1 font-mono text-[10px] text-cyber-text-dim">
+                +{graphLabels.length - 12}
+              </span>
+            )}
+            {graphLabels.length === 0 && (
+              <span className="text-[11px] text-cyber-text-dim">{t('investigation.noGraphEntities')}</span>
+            )}
+          </div>
+          <p className="mt-3 text-[10px] leading-5 text-cyber-text-dim">{t('investigation.graphEvidenceHint')}</p>
+        </div>
+      )}
 
       <div className="mt-8 flex flex-wrap items-center gap-2 rounded-lg border border-cyber-border bg-cyber-panel/60 p-1">
         <button

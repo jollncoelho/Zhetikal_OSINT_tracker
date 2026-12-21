@@ -117,13 +117,14 @@ export default function GraphHud({
           onClick={onToggleProof}
           title={t('proof.title')}
           aria-label={t('proof.title')}
-          className={`flex h-8 w-8 items-center justify-center rounded-xl border backdrop-blur-sm transition-colors ${
+          className={`flex h-8 items-center gap-1.5 rounded-xl border px-2 backdrop-blur-sm transition-colors ${
             proofActive
               ? 'border-cyber-cyan/70 bg-cyber-cyan/20 text-cyber-cyan'
               : 'border-cyber-border bg-cyber-dark/85 text-cyber-text-dim hover:border-cyber-cyan/40 hover:text-cyber-cyan'
           }`}
         >
           <GitBranch size={13} />
+          <span className="hidden text-[10px] font-semibold xl:inline">{t('proof.title')}</span>
         </button>
         {expanded ? (
           <div className="flex h-8 items-center gap-2 rounded-xl border border-cyber-border bg-cyber-dark/85 px-2.5 backdrop-blur-sm">
