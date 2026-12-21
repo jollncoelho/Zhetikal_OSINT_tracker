@@ -92,6 +92,10 @@ export default function ProofChainPanel({
         </button>
       </div>
 
+      <div className="border-b border-cyber-border px-3 py-2.5">
+        <p className="text-[11px] leading-5 text-cyber-text-dim">{t('proof.help')}</p>
+      </div>
+
       {/* Deux listes utilisables sans toucher au graphe : sur un dossier de
           19 entités, cliquez les nœuds au millimètre n'était pas agréable. */}
       <div className="space-y-2 border-b border-cyber-border px-3 py-3">
@@ -127,6 +131,7 @@ export default function ProofChainPanel({
             ))}
           </select>
         </label>
+        <p className="pt-1 text-[10px] leading-4 text-cyber-text-dim/80">{t('proof.sameList')}</p>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-3 py-3">
@@ -206,6 +211,7 @@ export default function ProofChainPanel({
               data-testid="proof-report-text"
               className="max-h-52 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-5 text-cyber-text"
             >{reportText}</pre>
+            <p className="mt-1.5 text-[10px] leading-4 text-cyber-text-dim">{t('proof.copyHelp')}</p>
           </div>
         )}
       </div>
@@ -233,9 +239,10 @@ export default function ProofChainPanel({
           <button
             type="button"
             onClick={() => void copy()}
+            title={t('proof.copyHelp')}
             className="flex items-center gap-1.5 rounded-lg bg-cyber-cyan px-2.5 py-1.5 text-[10px] font-semibold text-cyber-black transition hover:bg-cyan-300"
           >
-            <Copy size={11} /> {t('proof.copy')}
+            <Copy size={11} /> {t('proof.copyForReport')}
           </button>
         )}
       </div>

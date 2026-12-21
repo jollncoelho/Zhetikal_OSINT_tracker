@@ -18,6 +18,17 @@ import {
   removeArtifact, removeArtifactsOfCase, saveArtifact, updateArtifact,
 } from '../lib/evidenceStore';
 import { ensureLinkedEvidenceCase, type GraphCaseRef } from '../lib/evidenceCaseLink';
+import {
+  buildGraphEntityArtifact,
+  graphEntityArtifactId,
+  graphEntityFingerprint,
+} from '../lib/graphEvidence';
+import {
+  admiraltyCredibilityKey,
+  admiraltySourceKey,
+  readAdmiralty,
+  type EntityData,
+} from '../types';
 import { buildArtifactFromFile, type ImportFailure } from '../lib/evidenceImport';
 import CaseBrowser from './CaseBrowser';
 import EvidenceReader from './EvidenceReader';
@@ -548,14 +559,87 @@ function CaseWorkspace({
       .slice(0, 400);
   });
 
-  /** Libellés du graphe affichés dans le dossier de preuves lié. */
-  const graphLabels = useStore((state) => {
+  /** Entités et liens du dossier de graphe affiché dans le dossier de preuves. */
+  const graphNodes = useStore((state) => {
     const active = state.cases.find((item) => item.id === state.activeCaseId);
-    if (!active) return [] as string[];
-    return active.nodes
-      .map((node) => String((node.data as { label?: unknown })?.label ?? '').trim())
-      .filter(Boolean);
+    return active?.nodes ?? [];
   });
+  const graphEdges = useStore((state) => {
+    const active = state.cases.find((item) => item.id === state.activeCaseId);
+    return active?.edges ?? [];
+  });
+  const graphLabels = useMemo(
+    () => new Map(graphNodes.map((node) => [
+      node.id,
+      String((node.data as { label?: unknown })?.label ?? '').trim() || node.id,
+    ])),
+    [graphNodes]
+  );
+
+  const syncedCount = useMemo(() => {
+    const ids = new Set(artifacts.map((artifact) => artifact.id));
+    return graphNodes.filter((node) =>
+      ids.has(graphEntityArtifactId(graphCase?.id ?? '', node.id))
+    ).length;
+  }, [artifacts, graphNodes, graphCase?.id]);
+
+  const [syncing, setSyncing] = useState(false);
+  const [syncNonce, setSyncNonce] = useState(0);
+  const syncingRef = useRef(false);
+
+  /**
+   * Les entités cotées dans le graphe sont des constats de l'analyste : elles
+   * entrent automatiquement dans le dossier de preuves lié. Une entité déjà
+   * inscrite n'est réécrite que si sa cotation, ses champs ou ses liens ont
+   * changé — la date de première capture est préservée.
+   */
+  useEffect(() => {
+    if (!graphCase || graphCase.id !== investigationCase.graphCaseId || graphNodes.length === 0) return;
+    if (syncingRef.current) return;
+    syncingRef.current = true;
+    let cancelled = false;
+    (async () => {
+      setSyncing(true);
+      let changed = 0;
+      try {
+        // `artifacts` est lu volontairement sans être une dépendance : l'écriture
+        // ci-dessous le met à jour, et en dépendre relancerait la synchronisation.
+        const byId = new Map(artifacts.map((artifact) => [artifact.id, artifact]));
+        for (const node of graphNodes) {
+          const fingerprint = graphEntityFingerprint(node, graphEdges, graphLabels);
+          const existing = byId.get(graphEntityArtifactId(graphCase.id, node.id));
+          if (existing && existing.meta?.graphFingerprint === fingerprint) continue;
+          const grade = readAdmiralty((node.data as EntityData).admiralty);
+          const artifact = await buildGraphEntityArtifact({
+            evidenceCaseId: investigationCase.id,
+            graphCaseId: graphCase.id,
+            node,
+            edges: graphEdges,
+            nodeLabels: graphLabels,
+            existing,
+            gradeLabels: grade
+              ? {
+                  source: t(admiraltySourceKey(grade.source)),
+                  credibility: t(admiraltyCredibilityKey(grade.credibility)),
+                }
+              : undefined,
+          });
+          if (await saveArtifact(artifact)) {
+            changed += 1;
+            if (!cancelled) onArtifactAdded(artifact);
+          }
+        }
+      } catch (cause) {
+        console.error('Graph entity evidence sync failed:', cause);
+        if (!cancelled) toast.error(t('investigation.graphTransferError'));
+      } finally {
+        syncingRef.current = false;
+        if (!cancelled) setSyncing(false);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graphCase?.id, investigationCase.id, graphNodes, graphEdges, graphLabels, t, syncNonce]);
 
   const handleExportPack = async () => {
     if (artifacts.length === 0) {
@@ -658,30 +742,51 @@ function CaseWorkspace({
                 {graphCase.entityCount ?? 0}e · {graphCase.linkCount ?? 0}l
               </span>
             </div>
-            <button
-              type="button"
-              onClick={onOpenGraph}
-              className="flex items-center gap-1.5 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 px-2.5 py-1.5 text-[10px] font-semibold text-cyber-cyan transition hover:bg-cyber-cyan/20"
-            >
-              <Network size={12} /> {t('investigation.openGraph')}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="graph-sync-status"
+                className="flex items-center gap-1.5 rounded-lg border border-cyber-green/30 bg-cyber-green/10 px-2.5 py-1.5 text-[10px] font-semibold text-cyber-green"
+              >
+                {syncing ? <Loader size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                {syncing ? t('investigation.graphSyncing') : t('investigation.graphAutoSynced')}
+                {' · '}{syncedCount}/{graphNodes.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSyncNonce((value) => value + 1)}
+                disabled={syncing}
+                data-testid="graph-resync-entities"
+                className="flex items-center gap-1.5 rounded-lg border border-cyber-border px-2.5 py-1.5 text-[10px] text-cyber-text-dim transition hover:border-cyber-cyan/50 hover:text-cyber-cyan disabled:opacity-50"
+              >
+                <RotateCw size={12} /> {t('investigation.graphResync')}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenGraph}
+                className="flex items-center gap-1.5 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 px-2.5 py-1.5 text-[10px] font-semibold text-cyber-cyan transition hover:bg-cyber-cyan/20"
+              >
+                <Network size={12} /> {t('investigation.openGraph')}
+              </button>
+            </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {graphLabels.slice(0, 12).map((label, index) => (
+            {[...graphLabels.values()].slice(0, 12).map((label, index) => (
               <span key={`${label}-${index}`} className="max-w-[180px] truncate rounded-md border border-cyber-border bg-cyber-panel/60 px-2 py-1 font-mono text-[10px] text-cyber-text" title={label}>
                 {label}
               </span>
             ))}
-            {graphLabels.length > 12 && (
+            {graphLabels.size > 12 && (
               <span className="rounded-md border border-cyber-border px-2 py-1 font-mono text-[10px] text-cyber-text-dim">
-                +{graphLabels.length - 12}
+                +{graphLabels.size - 12}
               </span>
             )}
-            {graphLabels.length === 0 && (
+            {graphLabels.size === 0 && (
               <span className="text-[11px] text-cyber-text-dim">{t('investigation.noGraphEntities')}</span>
             )}
           </div>
-          <p className="mt-3 text-[10px] leading-5 text-cyber-text-dim">{t('investigation.graphEvidenceHint')}</p>
+          <p className="mt-3 text-[10px] leading-5 text-cyber-text-dim">
+            {t('investigation.graphEvidenceHint')}
+          </p>
         </div>
       )}
 
@@ -886,15 +991,30 @@ function ArtifactRow({
           </span>
         </td>
         <td className="px-4 py-3">
-          <span
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${reliabilityStyle.border} ${reliabilityStyle.bg} ${reliabilityStyle.text}`}
-            title={reliability.checks
-              .map((check) => `${check.applicable === false ? 'n/a' : check.ok ? 'OK' : '—'} ${t(check.labelKey)}`)
-              .join('\n')}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${reliabilityStyle.dot}`} />
-            {t(RELIABILITY_LABEL_KEY[reliability.level])} · {reliability.score}%
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {artifact.meta?.admiralty && (
+              <span
+                data-testid="artifact-admiralty"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border bg-cyber-black/40 px-2 py-0.5 font-mono text-[10px] font-semibold"
+                style={{
+                  borderColor: artifact.meta.admiraltyColor || undefined,
+                  color: artifact.meta.admiraltyColor || undefined,
+                }}
+                title={`${t('investigation.admiraltyRating')} ${artifact.meta.admiralty} — ${artifact.meta.admiraltySourceLabel ?? ''} · ${artifact.meta.admiraltyCredibilityLabel ?? ''}\n${t('investigation.admiraltyDistinction')}`}
+              >
+                <ShieldCheck size={11} /> {artifact.meta.admiralty}
+              </span>
+            )}
+            <span
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${reliabilityStyle.border} ${reliabilityStyle.bg} ${reliabilityStyle.text}`}
+              title={reliability.checks
+                .map((check) => `${check.applicable === false ? 'n/a' : check.ok ? 'OK' : '—'} ${t(check.labelKey)}`)
+                .join('\n')}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${reliabilityStyle.dot}`} />
+              {t(RELIABILITY_LABEL_KEY[reliability.level])} · {reliability.score}%
+            </span>
+          </div>
         </td>
         <td className="whitespace-nowrap px-4 py-3 text-xs text-cyber-text-dim">{formatDate(artifact.captured_at)}</td>
         <td className="px-4 py-3 text-right">
