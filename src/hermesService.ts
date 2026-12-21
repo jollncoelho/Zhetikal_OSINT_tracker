@@ -1013,6 +1013,22 @@ function sanitizeNamedClaims(summary: string, knownBlob: string, unsupported: Se
     names.forEach((name) => unsupported.add(name));
     dramatic.forEach((term) => unsupported.add(term));
 
+    // Garde-fou anti-redite (Task #31) :
+    // Si une phrase ne cite aucune valeur brute du dossier mais énumère 3 types d'entités ou plus
+    // (téléphone, e-mail, IBAN, IP, pseudo, domaine, etc.), c'est un pur relevé du graphe -> on l'élimine.
+    const entityTypesLexicon = [
+      'telephone', 'phone', 'email', 'mail', 'iban', 'ip', 'pseudo', 'username',
+      'domaine', 'domain', 'url', 'photo', 'localisation', 'location', 'asn', 'hash',
+      'cryptomonnaie', 'crypto', 'vehicule', 'vehicle', 'appareil', 'device', 'evenement', 'event'
+    ];
+    let matchedTypesCount = 0;
+    for (const t of entityTypesLexicon) {
+      if (hasToken(flat, t)) {
+        matchedTypesCount++;
+      }
+    }
+    const isPureRestatement = matchedTypesCount >= 3 && !extractIdentifiersInSentence(sentence);
+
     let neutralised = sentence;
     if (names.length > 0 && !HYPOTHESIS_MARKER.test(sentence)) {
       for (const name of names) {
@@ -1026,9 +1042,8 @@ function sanitizeNamedClaims(summary: string, knownBlob: string, unsupported: Se
     }
     fallback.push(neutralised);
 
-    // Mise en scène affirmée : la phrase entière tombe. Signaler un mot en le
-    // laissant en place revient à publier la conclusion qu'il suggère.
-    if (dramatic.length > 0 && !isAgnostic(sentence)) continue;
+    // Mise en scène affirmée ou redite pure du graphe : la phrase entière tombe.
+    if ((dramatic.length > 0 && !isAgnostic(sentence)) || isPureRestatement) continue;
     kept.push(neutralised);
   }
 
@@ -1041,6 +1056,11 @@ function sanitizeNamedClaims(summary: string, knownBlob: string, unsupported: Se
 
   const result = assemble(kept);
   return result || assemble(fallback);
+}
+
+function extractIdentifiersInSentence(sentence: string): boolean {
+  const { found } = scanIdentifiers(sentence);
+  return found.length > 0;
 }
 
 /**
@@ -1140,6 +1160,13 @@ export function flagUnsupportedClaims(
     sanitizeNamedClaims(discovery.summary, knownBlob, unsupported),
     ungroundedIdentifiers
   );
+
+  // Fallback final : si le résumé est vide après tous les filtres (trop de redites ou de termes interdits)
+  // et qu'on a des recommandations, on peut au moins garder une phrase de constat.
+  if (!summary.trim() && discovery.recommendations.length > 0) {
+    // On ne fait rien ici, sanitizeNamedClaims a déjà un fallback qui garde le texte neutralisé
+    // si kept est vide.
+  }
 
   // Un lien dont une extrémité n'existe pas ne mène nulle part : le panneau
   // affichait « nom d'utilisateur → email 1 », deux libellés fictifs.
