@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { ArrowDown, Check, Copy, GitBranch, RotateCw, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowDown, Check, Copy, Eye, EyeOff, GitBranch, RotateCw, X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatProofPath, type ProofPath } from '../lib/proofChain';
 import type { EntityData, EntityNode } from '../types';
@@ -48,16 +48,24 @@ export default function ProofChainPanel({
   const labelFor = (id: string) =>
     id === sourceId ? `${labels.get(id) ?? id} · ${t('proof.origin')}` : labels.get(id) ?? id;
 
+  const [showText, setShowText] = useState(false);
+
+  const reportText = useMemo(
+    () => path
+      ? [t('proof.title'), formatProofPath(path, labels, (relation) => t(`relation.${relation}`))].join('\n')
+      : '',
+    [path, labels, t]
+  );
+
   const copy = async () => {
-    if (!path) return;
-    const text = [
-      t('proof.title'),
-      formatProofPath(path, labels, (relation) => t(`relation.${relation}`)),
-    ].join('\n');
+    if (!reportText) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(reportText);
+      // On montre le texte copié : sinon l'utilisateur ne sait pas où il est.
+      setShowText(true);
       toast.success(t('proof.copied'));
     } catch {
+      setShowText(true);
       toast.error(t('proof.copyFailed'));
     }
   };
@@ -178,6 +186,28 @@ export default function ProofChainPanel({
             {path.steps.length} {t('proof.hops')}
           </div>
         )}
+        {showText && reportText && (
+          <div className="mt-3 rounded-lg border border-cyber-border bg-cyber-black/60 p-2">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-cyber-cyan">
+                {t('proof.reportText')}
+              </span>
+              <button
+                type="button"
+                onClick={() => void copy()}
+                className="rounded p-1 text-cyber-text-dim transition hover:bg-cyber-cyan/10 hover:text-cyber-cyan"
+                title={t('proof.copy')}
+                aria-label={t('proof.copy')}
+              >
+                <Copy size={11} />
+              </button>
+            </div>
+            <pre
+              data-testid="proof-report-text"
+              className="max-h-52 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-5 text-cyber-text"
+            >{reportText}</pre>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center justify-end gap-2 border-t border-cyber-border px-3 py-2">
@@ -188,6 +218,17 @@ export default function ProofChainPanel({
         >
           <RotateCw size={11} /> {t('proof.restart')}
         </button>
+        {path && (
+          <button
+            type="button"
+            data-testid="proof-toggle-text"
+            onClick={() => setShowText((value) => !value)}
+            className="flex items-center gap-1.5 rounded-lg border border-cyber-border px-2.5 py-1.5 text-[10px] text-cyber-text-dim transition hover:border-cyber-cyan/50 hover:text-cyber-cyan"
+          >
+            {showText ? <EyeOff size={11} /> : <Eye size={11} />}
+            {showText ? t('proof.hideText') : t('proof.showText')}
+          </button>
+        )}
         {path && (
           <button
             type="button"
