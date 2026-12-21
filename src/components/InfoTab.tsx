@@ -26,6 +26,7 @@ import SocialNodeComponent from './SocialNode';
 import CustomEdge from './CustomEdge';
 import GraphHud from './GraphHud';
 import EdgeInspector from './EdgeInspector';
+import TransformMenu from './TransformMenu';
 import { GraphFilterProvider } from './GraphFilter';
 import { matchesQuery } from '../lib/graphFilter';
 import { useToast } from './Toast';
@@ -435,6 +436,27 @@ export default function InfoTab({
   const { entityTone } = useTheme();
 
   const [filter, setFilter] = useState('');
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [transformMenu, setTransformMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
+
+  const openTransformMenu = useCallback((nodeId: string, clientX: number, clientY: number) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    setTransformMenu({
+      nodeId,
+      x: clientX - (rect?.left ?? 0),
+      y: clientY - (rect?.top ?? 0),
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleOpen = (event: Event) => {
+      const detail = (event as CustomEvent).detail ?? {};
+      if (typeof detail.id !== 'string') return;
+      openTransformMenu(detail.id, Number(detail.x) || 0, Number(detail.y) || 0);
+    };
+    window.addEventListener('entity-open-transforms', handleOpen);
+    return () => window.removeEventListener('entity-open-transforms', handleOpen);
+  }, [openTransformMenu]);
 
   const matchCount = useMemo(
     () =>
@@ -446,7 +468,7 @@ export default function InfoTab({
 
   return (
     <div className="flex-1 flex overflow-hidden min-h-0">
-      <div className="relative flex-1 react-flow-canvas-wrapper min-w-0">
+      <div ref={canvasRef} className="relative flex-1 react-flow-canvas-wrapper min-w-0">
         <GraphFilterProvider value={filter}>
           <ReactFlow
             nodes={nodes}
@@ -456,7 +478,11 @@ export default function InfoTab({
             onConnect={onConnect}
             onEdgeClick={onEdgeClick}
             onNodeClick={onNodeClick}
-            onPaneClick={onPaneClick}
+            onPaneClick={() => { setTransformMenu(null); onPaneClick(); }}
+            onNodeContextMenu={(event, node) => {
+              event.preventDefault();
+              openTransformMenu(node.id, event.clientX, event.clientY);
+            }}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             connectionMode={ConnectionMode.Loose}
@@ -496,6 +522,18 @@ export default function InfoTab({
               onRegisterExportPdf={onRegisterExportPdf}
             />
           </ReactFlow>
+          {transformMenu && (() => {
+            const node = nodes.find((item) => item.id === transformMenu.nodeId) as EntityNode | undefined;
+            if (!node) return null;
+            return (
+              <TransformMenu
+                node={node}
+                x={transformMenu.x}
+                y={transformMenu.y}
+                onClose={() => setTransformMenu(null)}
+              />
+            );
+          })()}
         </GraphFilterProvider>
 
         <GraphHud

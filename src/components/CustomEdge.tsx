@@ -63,6 +63,10 @@ export default memo(function CustomEdge({
   const { entityTone } = useTheme();
 
   const { relation, confidence } = readRelation(data);
+  const provenance = data as { source?: string; observedAt?: string } | undefined;
+  const provenanceTitle = provenance?.source
+    ? `${provenance.source} · ${provenance.observedAt ? provenance.observedAt.slice(0, 10) : ''}`
+    : undefined;
   const color = entityTone(RELATION_COLORS[relation]);
   const active = Boolean(selected) || hovered;
   const strokeWidth = strokeWidthFor(confidence) + (active ? 0.8 : 0);
@@ -183,6 +187,7 @@ export default memo(function CustomEdge({
               zIndex: 12,
             }}
             className="nodrag nopan flex items-center gap-1 rounded-full border border-cyber-border bg-cyber-dark/95 py-0.5 pl-2 pr-0.5 shadow-lg backdrop-blur-sm"
+            title={provenanceTitle}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
           >

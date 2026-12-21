@@ -653,7 +653,17 @@ function AppInner() {
         )}
 
         {view === 'investigation' ? (
-          <InvestigationModule onClose={() => setView('graph')} />
+          <InvestigationModule
+            onClose={() => setView('graph')}
+            graphCase={activeCase ? {
+              id: activeCase.id,
+              name: activeCase.name,
+              description: activeCase.description,
+              notes: activeCase.caseNotes,
+              entityCount: activeCase.nodes.length,
+              linkCount: activeCase.edges.length,
+            } : null}
+          />
         ) : view === 'graph' ? (
           <div className="flex-1 flex flex-col min-h-0">
             <ReactFlowProvider>

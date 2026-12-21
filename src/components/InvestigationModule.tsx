@@ -3,7 +3,7 @@ import React from 'react';
 import {
   AlertTriangle, Archive, ArrowLeft, Calendar, CheckCircle2, ChevronRight, Clipboard,
   Download, ExternalLink, FileCode2, FileSearch, FileText, Filter, Fingerprint,
-  Globe2, Hash, Image as ImageIcon, Loader, Pencil, Plus, Printer, RotateCw, Search,
+  Globe2, Hash, Image as ImageIcon, Loader, Network, Pencil, Plus, Printer, RotateCw, Search,
   ShieldCheck, Timer, Trash2, Upload, UserRound, X,
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -17,6 +17,7 @@ import {
   listArtifactsOfCase, migrateLegacyArtifacts, readOriginal,
   removeArtifact, removeArtifactsOfCase, saveArtifact, updateArtifact,
 } from '../lib/evidenceStore';
+import { ensureLinkedEvidenceCase, type GraphCaseRef } from '../lib/evidenceCaseLink';
 import { buildArtifactFromFile, type ImportFailure } from '../lib/evidenceImport';
 import CaseBrowser from './CaseBrowser';
 import EvidenceReader from './EvidenceReader';
@@ -59,7 +60,11 @@ function printCleanReport(investigationCase: InvestigationCase, artifacts: Evide
   reportWindow.document.close();
 }
 
-interface Props { onClose: () => void }
+interface Props {
+  onClose: () => void;
+  /** Dossier de graphe ouvert au moment où l'utilisateur arrive ici. */
+  graphCase?: GraphCaseRef | null;
+}
 
 class PreviewErrorBoundary extends React.Component<{ children: ReactNode; fallback: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -68,7 +73,7 @@ class PreviewErrorBoundary extends React.Component<{ children: ReactNode; fallba
   render() { return this.state.hasError ? this.props.fallback : this.props.children; }
 }
 
-export default function InvestigationModule({ onClose }: Props) {
+export default function InvestigationModule({ onClose, graphCase }: Props) {
   const { t } = useLanguage();
   const [cases, setCases] = useState<InvestigationCase[]>([]);
   const [selectedCase, setSelectedCase] = useState<InvestigationCase | null>(null);
@@ -98,17 +103,41 @@ export default function InvestigationModule({ onClose }: Props) {
     setArtifacts(data);
   };
 
+  const graphCaseId = graphCase?.id ?? null;
+
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       // Reprise des preuves écrites par l'ancienne version dans `localStorage`.
       // Sans elle, les dossiers existants paraîtraient vides.
       await migrateLegacyArtifacts();
-      loadCases();
-      setLoading(false);
+      try {
+        if (graphCase) {
+          // L'onglet Preuves s'ouvre sur LE dossier du graphe actif, jamais sur
+          // une liste vide. Un dossier existant de même nom est adopté, pas
+          // dupliqué (voir `ensureLinkedEvidenceCase`).
+          const linked = ensureLinkedEvidenceCase(graphCase);
+          setCases(linked.cases);
+          setSelectedCase(linked.investigationCase);
+          await loadArtifacts(linked.investigationCase.id);
+          window.dispatchEvent(new CustomEvent('investigation-case-selected', {
+            detail: { caseId: linked.investigationCase.id },
+          }));
+        } else {
+          loadCases();
+        }
+      } catch (cause) {
+        console.error('Evidence case link failed:', cause);
+        loadCases();
+      } finally {
+        setLoading(false);
+      }
     };
     void load();
-  }, []);
+    // On ne refait le lien que si le dossier de graphe change : une sélection
+    // manuelle d'un autre dossier de preuves ne doit pas être écrasée.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graphCaseId]);
 
   useEffect(() => {
     const handleRefresh = () => {
@@ -340,7 +369,7 @@ export default function InvestigationModule({ onClose }: Props) {
               {loading ? <LoadingState label={t('investigation.loading')} /> : cases.length === 0 ? <EmptyCases onCreate={() => setShowCreate(true)} /> : <div className={`grid gap-4 md:grid-cols-2 ${cardDensity === 'compact' ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>{cases.map((investigationCase) => <CaseCard key={investigationCase.id} investigationCase={investigationCase} compact={cardDensity === 'compact'} onClick={() => void handleSelectCase(investigationCase)} onEdit={() => { setSelectedCase(investigationCase); setShowEdit(true); }} onDelete={() => void handleDeleteCase(investigationCase)} />)}</div>}
             </div>
           ) : (
-            <CaseWorkspace investigationCase={selectedCase} artifacts={filteredArtifacts} loading={loading} search={search} dateFilter={dateFilter} onSearch={setSearch} onDateFilter={setDateFilter} onBack={() => { setSelectedCase(null); window.dispatchEvent(new CustomEvent('investigation-case-selected', { detail: { caseId: null } })); }} onEdit={() => setShowEdit(true)} onCapture={() => { setCaptureError(''); setShowCapture(true); }} onReport={() => setShowReport(true)} onDeleteCase={() => void handleDeleteCase(selectedCase)} onDeleteArtifact={(id) => void handleDeleteArtifact(id)} onUpdateArtifactNotes={(id, notes) => void handleUpdateArtifactNotes(id, notes)} onUpdateArtifactPreview={(id, previews) => void handleUpdateArtifactPreview(id, previews)} onGenerateArtifactCapture={(artifact) => void handleGenerateArtifactCapture(artifact)} onArtifactAdded={(artifact) => setArtifacts((current) => current.some((item) => item.id === artifact.id) ? current : [artifact, ...current])} />
+            <CaseWorkspace graphCase={graphCase} investigationCase={selectedCase} artifacts={filteredArtifacts} loading={loading} search={search} dateFilter={dateFilter} onSearch={setSearch} onDateFilter={setDateFilter} onBack={() => { setSelectedCase(null); window.dispatchEvent(new CustomEvent('investigation-case-selected', { detail: { caseId: null } })); }} onEdit={() => setShowEdit(true)} onCapture={() => { setCaptureError(''); setShowCapture(true); }} onReport={() => setShowReport(true)} onDeleteCase={() => void handleDeleteCase(selectedCase)} onDeleteArtifact={(id) => void handleDeleteArtifact(id)} onUpdateArtifactNotes={(id, notes) => void handleUpdateArtifactNotes(id, notes)} onUpdateArtifactPreview={(id, previews) => void handleUpdateArtifactPreview(id, previews)} onGenerateArtifactCapture={(artifact) => void handleGenerateArtifactCapture(artifact)} onArtifactAdded={(artifact) => setArtifacts((current) => current.some((item) => item.id === artifact.id) ? current : [artifact, ...current])} />
           )}
         </div>
       </div>
@@ -428,6 +457,7 @@ function CaseCard({ investigationCase, compact, onClick, onEdit, onDelete }: { i
 }
 
 function CaseWorkspace({
+  graphCase,
   investigationCase,
   artifacts,
   loading,
@@ -446,6 +476,7 @@ function CaseWorkspace({
   onGenerateArtifactCapture,
   onArtifactAdded,
 }: {
+  graphCase?: GraphCaseRef | null;
   investigationCase: InvestigationCase;
   artifacts: EvidenceArtifact[];
   loading: boolean;
@@ -549,6 +580,18 @@ function CaseWorkspace({
               <CheckCircle2 size={13} /> {t('investigation.activeCase')}
             </div>
             <h2 className="text-xl font-semibold">{investigationCase.case_name}</h2>
+            {graphCase && graphCase.id === investigationCase.graphCaseId && (
+              <div data-testid="graph-case-context" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-cyber-cyan/25 bg-cyber-cyan/5 px-3 py-2 text-[11px] text-cyber-cyan">
+                <Network size={13} />
+                <span>{t('investigation.linkedToGraph')}</span>
+                <span className="font-mono">{graphCase.name}</span>
+                {(graphCase.entityCount !== undefined || graphCase.linkCount !== undefined) && (
+                  <span className="font-mono text-cyber-text-dim">
+                    {graphCase.entityCount ?? 0}e · {graphCase.linkCount ?? 0}l
+                  </span>
+                )}
+              </div>
+            )}
             <p className="mt-2 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-cyber-text-dim">
               {investigationCase.notes || t('investigation.noNotes')}
             </p>

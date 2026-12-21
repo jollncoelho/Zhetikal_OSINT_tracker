@@ -2,6 +2,12 @@ export type EvidenceArtifactType = 'screenshot' | 'downloaded_page' | 'extracted
 
 export interface InvestigationCase {
   id: string;
+  /**
+   * Lien stable vers le dossier du graphe auquel ces preuves appartiennent.
+   * Sans lui, l'onglet Preuves s'ouvrait sur une liste vide alors qu'un dossier
+   * de graphe était actif — deux systèmes de dossiers parallèles.
+   */
+  graphCaseId?: string;
   case_name: string;
   investigating_officer: string;
   agency: string;

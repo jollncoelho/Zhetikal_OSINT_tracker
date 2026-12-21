@@ -508,6 +508,28 @@ export interface RelationData {
   relation: RelationType;
   /** Confiance de l'analyste, de 0 à 1. Pilote l'épaisseur de l'arête. */
   confidence: number;
+  /** Provenance d'une arête créée par un transform. Facultatif. */
+  source?: string;
+  observedAt?: string;
+  transform?: string;
+}
+
+/** Résultat d'un transform, avant insertion dans le graphe. */
+export interface TransformFinding {
+  key: string;
+  type: EntityType;
+  label: string;
+  url?: string;
+  fields?: Record<string, unknown>;
+  notes?: string;
+  /** Confiance de la piste, pas une preuve d'identité. */
+  confidence: number;
+}
+
+export interface TransformMeta {
+  transformId: string;
+  source: string;
+  observedAt: string;
 }
 
 export const DEFAULT_RELATION: RelationType = 'related';

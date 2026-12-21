@@ -7,7 +7,7 @@ import {
   Trash2, X, Check, NotebookPen,
   ExternalLink, SlidersHorizontal, Search, Satellite,
   Megaphone, Users, UserRound, Send,
-  Car, Cpu, CalendarClock, LocateFixed, ShieldAlert
+  Car, Cpu, CalendarClock, LocateFixed, ShieldAlert, Sparkles
 } from 'lucide-react';
 import type { EntityData } from '../types';
 import { ENTITY_FIELDS, admiraltyCode, admiraltyColor, readAdmiralty,
@@ -268,6 +268,13 @@ export default memo(function EntityNode({ id, data, selected }: EntityNodeProps)
     window.dispatchEvent(new CustomEvent('entity-open-fields', { detail: { id } }));
   };
 
+  const handleOpenTransforms = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    window.dispatchEvent(new CustomEvent('entity-open-transforms', {
+      detail: { id, x: e.clientX, y: e.clientY },
+    }));
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') { e.preventDefault(); handleSaveLabel(); }
     if (e.key === 'Escape') { setLabel(data.label); setRenamingLabel(false); }
@@ -494,6 +501,14 @@ export default memo(function EntityNode({ id, data, selected }: EntityNodeProps)
         >
           <button onClick={handleDelete} title={t('node.delete')} className="w-6 h-6 rounded flex items-center justify-center text-cyber-text-dim hover:text-cyber-red hover:bg-red-500/15 transition-colors">
             <Trash2 size={12} />
+          </button>
+          <button
+            data-testid="node-transforms"
+            onClick={handleOpenTransforms}
+            title={t('node.transforms')}
+            className="w-6 h-6 rounded flex items-center justify-center text-cyber-text-dim hover:text-cyber-cyan hover:bg-cyber-cyan/10 transition-colors"
+          >
+            <Sparkles size={12} />
           </button>
           <button onClick={handleExpandNote} title={t('node.openNote')} className="w-6 h-6 rounded flex items-center justify-center text-cyber-text-dim hover:text-cyber-cyan hover:bg-cyber-cyan/10 transition-colors">
             <NotebookPen size={12} />

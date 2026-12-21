@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import { applyNodeChanges, applyEdgeChanges } from '@xyflow/react';
-import type { CaseData, EntityData, EntityNode, MapPin, PinLink, RelationData } from '../types';
+import type {
+  CaseData, EntityData, EntityNode, MapPin, PinLink, RelationData,
+  TransformFinding, TransformMeta,
+} from '../types';
 import { DEFAULT_CONFIDENCE, DEFAULT_RELATION, ENTITY_COLORS, ENTITY_ICON_NAMES } from '../types';
 import type { Edge } from '@xyflow/react';
 
@@ -41,6 +44,16 @@ interface AppState {
   closeCase: () => void;
 
   addEntity: (type: string, label: string, extra?: Partial<EntityData>) => string;
+  /**
+   * Dépose les résultats d'un transform dans le dossier actif, en une seule
+   * mutation : nœuds, arêtes et provenance arrivent ensemble, ou pas du tout.
+   * Renvoie le nombre de nœuds réellement ajoutés (les doublons sont ignorés).
+   */
+  addTransformResults: (
+    sourceNodeId: string,
+    findings: TransformFinding[],
+    meta: TransformMeta
+  ) => number;
   updateNodeData: (nodeId: string, data: Partial<EntityData>) => void;
   deleteNode: (nodeId: string) => void;
 
@@ -271,6 +284,89 @@ export const useStore = create<AppState>()(
             };
           });
           return id;
+        },
+
+        addTransformResults: (sourceNodeId, findings, meta) => {
+          const state = get();
+          const activeCaseId = state.activeCaseId;
+          if (!activeCaseId) return 0;
+          const source = state.nodes.find((node) => node.id === sourceNodeId);
+          if (!source) return 0;
+
+          const seen = new Set(
+            state.nodes.map((node) => {
+              const data = node.data as EntityData;
+              return `${data.entityType}:${String(data.label ?? '').trim().toLowerCase()}`;
+            })
+          );
+          const addedNodes: EntityNode[] = [];
+          const addedEdges: Edge[] = [];
+          const radius = 340;
+
+          findings.forEach((finding, index) => {
+            const label = String(finding.label ?? '').trim();
+            if (!label) return;
+            const key = `${finding.type}:${label.toLowerCase()}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+
+            const id = crypto.randomUUID();
+            const angle = (index * 2 * Math.PI) / Math.max(1, findings.length);
+            addedNodes.push({
+              id,
+              type: 'entity',
+              position: {
+                x: source.position.x + 280 + Math.cos(angle) * radius,
+                y: source.position.y + Math.sin(angle) * radius,
+              },
+              data: {
+                entityType: finding.type,
+                label,
+                notes: finding.notes ?? '',
+                color: (ENTITY_COLORS as Record<string, string>)[finding.type] || '#10b981',
+                icon: (ENTITY_ICON_NAMES as Record<string, string>)[finding.type] || 'Globe',
+                fields: {
+                  ...(finding.fields ?? {}),
+                  ...(finding.url ? { url: finding.url } : {}),
+                  _source: meta.source,
+                  _observedAt: meta.observedAt,
+                  _transform: meta.transformId,
+                },
+              } as EntityData,
+            });
+            addedEdges.push({
+              id: crypto.randomUUID(),
+              source: sourceNodeId,
+              target: id,
+              sourceHandle: 'right',
+              targetHandle: 'left',
+              type: 'custom',
+              animated: false,
+              data: {
+                relation: 'related',
+                confidence: Math.max(0.1, Math.min(0.85, finding.confidence)),
+                source: meta.source,
+                observedAt: meta.observedAt,
+                transform: meta.transformId,
+              },
+            });
+          });
+
+          if (addedNodes.length === 0) return 0;
+          set((current) => ({
+            nodes: [...current.nodes, ...addedNodes],
+            edges: [...current.edges, ...addedEdges],
+            cases: current.cases.map((item) =>
+              item.id === activeCaseId
+                ? {
+                    ...item,
+                    nodes: [...item.nodes, ...addedNodes],
+                    edges: [...item.edges, ...addedEdges],
+                  }
+                : item
+            ),
+          }));
+          return addedNodes.length;
         },
 
         updateNodeData: (nodeId, data) => {
