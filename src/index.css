@@ -325,3 +325,15 @@ button, input, textarea, select {
 }
 .leaflet-popup-tip-container { display: none !important; }
 .leaflet-popup-close-button { display: none !important; }
+
+/* Chaîne de preuve : estomper ce qui n'est pas sur le chemin sélectionné. */
+.react-flow__node.ghost-proof-dim,
+.react-flow__edge.ghost-proof-dim {
+  opacity: 0.14;
+  transition: opacity 180ms ease;
+}
+.react-flow__node.ghost-proof-on,
+.react-flow__edge.ghost-proof-on {
+  opacity: 1;
+  transition: opacity 180ms ease;
+}

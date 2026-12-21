@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minus, Plus, Search, X, Link2 } from 'lucide-react';
+import { GitBranch, Maximize2, Minus, Plus, Search, X, Link2 } from 'lucide-react';
 import { useReactFlow, useStore } from '@xyflow/react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { matchesQuery } from '../lib/graphFilter';
@@ -12,6 +12,8 @@ interface GraphHudProps {
   onFilterChange: (value: string) => void;
   /** Affiche l'astuce « cliquer un lien » tant qu'aucun lien n'est sélectionné. */
   showEdgeHint: boolean;
+  proofActive: boolean;
+  onToggleProof: () => void;
 }
 
 /** L'astuce « cliquer un lien » ne sert qu'une fois : on la retient. */
@@ -35,6 +37,8 @@ export default function GraphHud({
   filter,
   onFilterChange,
   showEdgeHint,
+  proofActive,
+  onToggleProof,
 }: GraphHudProps) {
   const { t } = useLanguage();
   const { fitView, zoomIn, zoomOut } = useReactFlow();
@@ -107,6 +111,20 @@ export default function GraphHud({
 
       {/* Droite — filtre repliable puis zoom, groupés dans le même alignement */}
       <div className="pointer-events-auto flex items-center gap-2">
+        <button
+          type="button"
+          data-testid="proof-chain-toggle"
+          onClick={onToggleProof}
+          title={t('proof.title')}
+          aria-label={t('proof.title')}
+          className={`flex h-8 w-8 items-center justify-center rounded-xl border backdrop-blur-sm transition-colors ${
+            proofActive
+              ? 'border-cyber-cyan/70 bg-cyber-cyan/20 text-cyber-cyan'
+              : 'border-cyber-border bg-cyber-dark/85 text-cyber-text-dim hover:border-cyber-cyan/40 hover:text-cyber-cyan'
+          }`}
+        >
+          <GitBranch size={13} />
+        </button>
         {expanded ? (
           <div className="flex h-8 items-center gap-2 rounded-xl border border-cyber-border bg-cyber-dark/85 px-2.5 backdrop-blur-sm">
             <Search size={12} className="shrink-0 text-cyber-text-dim" />

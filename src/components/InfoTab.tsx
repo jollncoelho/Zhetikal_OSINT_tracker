@@ -27,6 +27,8 @@ import CustomEdge from './CustomEdge';
 import GraphHud from './GraphHud';
 import EdgeInspector from './EdgeInspector';
 import TransformMenu from './TransformMenu';
+import ProofChainPanel from './ProofChainPanel';
+import { findProofPath, type ProofPath } from '../lib/proofChain';
 import { GraphFilterProvider } from './GraphFilter';
 import { matchesQuery } from '../lib/graphFilter';
 import { useToast } from './Toast';
@@ -439,6 +441,39 @@ export default function InfoTab({
   const canvasRef = useRef<HTMLDivElement>(null);
   const [transformMenu, setTransformMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
 
+  const [proofActive, setProofActive] = useState(false);
+  const [proofSourceId, setProofSourceId] = useState<string | null>(null);
+  const [proofPath, setProofPath] = useState<ProofPath | null>(null);
+  const [proofNoPath, setProofNoPath] = useState(false);
+
+  const resetProof = useCallback(() => {
+    setProofSourceId(null);
+    setProofPath(null);
+    setProofNoPath(false);
+  }, []);
+
+  const toggleProof = useCallback(() => {
+    setProofActive((active) => {
+      if (active) resetProof();
+      return !active;
+    });
+    setTransformMenu(null);
+  }, [resetProof]);
+
+  const handleProofNodeClick = useCallback((nodeId: string) => {
+    if (!proofActive) return;
+    if (!proofSourceId) {
+      setProofSourceId(nodeId);
+      setProofPath(null);
+      setProofNoPath(false);
+      return;
+    }
+    if (proofPath) return;
+    const path = findProofPath(nodes, edges, proofSourceId, nodeId);
+    if (path) setProofPath(path);
+    else setProofNoPath(true);
+  }, [proofActive, proofSourceId, proofPath, nodes, edges]);
+
   const openTransformMenu = useCallback((nodeId: string, clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
     setTransformMenu({
@@ -466,18 +501,42 @@ export default function InfoTab({
     [nodes, filter],
   );
 
+  const proofNodeIds = useMemo(() => new Set(proofPath?.nodeIds ?? []), [proofPath]);
+  const proofEdgeIds = useMemo(() => new Set(proofPath?.edgeIds ?? []), [proofPath]);
+  const displayNodes = useMemo(
+    () => proofPath
+      ? nodes.map((node) => ({
+          ...node,
+          className: proofNodeIds.has(node.id) ? 'ghost-proof-on' : 'ghost-proof-dim',
+        }))
+      : nodes,
+    [nodes, proofPath, proofNodeIds]
+  );
+  const displayEdges = useMemo(
+    () => proofPath
+      ? edges.map((edge) => ({
+          ...edge,
+          className: proofEdgeIds.has(edge.id) ? 'ghost-proof-on' : 'ghost-proof-dim',
+        }))
+      : edges,
+    [edges, proofPath, proofEdgeIds]
+  );
+
   return (
     <div className="flex-1 flex overflow-hidden min-h-0">
       <div ref={canvasRef} className="relative flex-1 react-flow-canvas-wrapper min-w-0">
         <GraphFilterProvider value={filter}>
           <ReactFlow
-            nodes={nodes}
-            edges={edges}
+            nodes={displayNodes}
+            edges={displayEdges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onEdgeClick={onEdgeClick}
-            onNodeClick={onNodeClick}
+            onNodeClick={(event, node) => {
+              handleProofNodeClick(node.id);
+              onNodeClick(event, node);
+            }}
             onPaneClick={() => { setTransformMenu(null); onPaneClick(); }}
             onNodeContextMenu={(event, node) => {
               event.preventDefault();
@@ -534,6 +593,17 @@ export default function InfoTab({
               />
             );
           })()}
+          {proofActive && (
+            <ProofChainPanel
+              nodes={nodes}
+              path={proofPath}
+              picking={!proofSourceId ? 'source' : proofPath || proofNoPath ? null : 'target'}
+              sourceId={proofSourceId}
+              noPath={proofNoPath}
+              onRestart={resetProof}
+              onClose={() => { setProofActive(false); resetProof(); }}
+            />
+          )}
         </GraphFilterProvider>
 
         <GraphHud
@@ -542,6 +612,8 @@ export default function InfoTab({
           filter={filter}
           onFilterChange={setFilter}
           showEdgeHint={!selectedEdge}
+          proofActive={proofActive}
+          onToggleProof={toggleProof}
         />
 
         {filter.trim() && matchCount === 0 && (
