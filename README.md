@@ -2,6 +2,8 @@
 
 # 🕵️‍♂️ Ghostint Tracker - Ultimate OSINT Hybrid Investigation Platform
 
+[![PayPal](https://img.shields.io/badge/PayPal-buy%20me%20a%20coffee-00457C?logo=paypal&logoColor=white)](https://paypal.me/zelao77)
+
 Ghostint Tracker est une application web d'investigation et de cartographie OSINT de nouvelle génération. Conçue pour centraliser, visualiser et enrichir vos enquêtes, elle combine un graphe relationnel dynamique (React Flow), une cartographie mondiale synchronisée (React-Leaflet) et une double intelligence artificielle hybride (Locale & Avancée).
 
 🎥 **Regarder le tutoriel vidéo complet sur YouTube :** [Ghostint Tracker - Nouvel outil ultime pour l'OSINT](https://www.youtube.com/watch?v=mQl5btUpOwc)
@@ -201,3 +203,9 @@ Seule l'**application de bureau FreeLLMAPI** doit tourner en arrière-plan : c'e
    ```bash
    ollama run gemma2:9b
    ```
+
+---
+
+## ☕ Buy me a coffee / Offrir un café
+
+Mes outils sont gratuits et open source. Si l'un d'eux vous a fait gagner du temps, vous pouvez m'offrir un café via [paypal.me/zelao77](https://paypal.me/zelao77) — c'est optionnel, et ça fait toujours plaisir.
